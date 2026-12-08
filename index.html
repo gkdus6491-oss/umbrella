@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우산 대여·반납</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f2f5f9;color:#253047;font:16px Arial,sans-serif}.container{max-width:500px;margin:12px auto;padding:24px;background:white;border-radius:18px;box-shadow:0 5px 25px #0001}h1{font-size:24px}.muted,.note{color:#68778d;font-size:13px;line-height:1.6}.card,.banner{padding:16px;margin:14px 0;border-radius:13px;background:#f5f7fb}.banner{text-align:center}.good{background:#e7f5ed;color:#17633b}.bad{background:#fdecec;color:#a21e1e}.wait{background:#edf2f8;color:#45566c}button{width:100%;padding:14px;margin:7px 0;border:0;border-radius:10px;background:#2865c7;color:white;font-weight:bold;font-size:16px;cursor:pointer}button.secondary{background:#68778d}button.return{background:#16856b}button:disabled{opacity:.45}input{width:100%;padding:12px;border:1px solid #ccd5e2;border-radius:8px;margin:6px 0 12px}label{font-weight:bold;font-size:14px}.row{display:flex;justify-content:space-between;padding:6px 0;gap:12px}.value{font-weight:bold;text-align:right}.hidden{display:none!important}.message{min-height:22px;margin:12px 0;line-height:1.5}.code{font-size:32px;letter-spacing:8px;text-align:center;font-weight:bold;color:#2865c7}
+</style>
+</head>
+<body>
+<main class="container">
+<h1>☂ 우산 대여·반납 시스템</h1>
+<p class="muted">단일 보관함 시연용 프로토타입</p>
+
+<section id="home">
+  <div id="homeStatus" class="banner wait"><b>상태 확인 중…</b></div>
+  <button onclick="choose('rent')">우산 대여</button>
+  <button class="return" onclick="choose('return')">우산 반납</button>
+  <button id="cancelPending" class="secondary hidden" onclick="cancelPending()">진행 중인 대여/반납 취소</button>
+</section>
+
+<section id="rent" class="hidden">
+  <h2>대여 가능 여부</h2>
+  <div id="rentBanner" class="banner wait">상태 확인 중…</div>
+  <div class="card">
+    <div class="row"><span>대여 조건</span><b id="rfid">RFID 확인 안 함</b></div>
+    <div class="row"><span>대여 상태</span><b id="rentalStatus">확인 중</b></div>
+  </div>
+  <button id="toRentIdentity" disabled onclick="show('rentIdentity')">이용자 정보 입력</button>
+  <button class="secondary" onclick="show('home')">처음으로</button>
+</section>
+
+<section id="rentIdentity" class="hidden">
+  <h2>이용자 정보</h2>
+  <div class="banner wait">시연용 입력이며 실제 본인인증은 하지 않습니다.</div>
+  <form id="rentForm">
+    <label>이름</label><input id="name" required maxlength="40">
+    <label>생년월일 8자리</label><input id="birth" inputmode="numeric" maxlength="8" required>
+    <label>전화번호</label><input id="phone" inputmode="numeric" maxlength="11" required>
+    <button>다음</button>
+  </form>
+  <button class="secondary" onclick="show('rent')">이전</button>
+</section>
+
+<section id="deposit" class="hidden">
+  <h2>보증금 완료 처리 (시연용)</h2>
+  <div class="banner wait">실제 입금이나 결제는 발생하지 않습니다. 버튼을 눌러 시연 단계를 완료하세요.</div>
+  <div class="card" id="rentSummary"></div>
+  <button id="depositDone" onclick="startRental()">시연용 입금 완료 처리</button>
+  <button class="secondary" onclick="show('rentIdentity')">이전</button>
+</section>
+
+<section id="rentWaiting" class="hidden">
+  <h2>대여 명령 처리 중</h2>
+  <div id="rentWaitBanner" class="banner wait">Arduino 확인을 기다리는 중…</div>
+  <div class="code" id="rentalCode"></div>
+  <p class="note">발급된 4자리 번호를 보관함 키패드에 입력하세요.</p>
+  <button class="secondary" onclick="show('home')">처음</button>
+</section>
+
+<section id="returnIdentity" class="hidden">
+  <h2>반납자 정보 확인 (시연용)</h2>
+  <div class="banner wait">현재 대여 때 입력한 정보와 비교합니다. 실제 본인인증은 아닙니다.</div>
+  <form id="returnForm">
+    <label>이름</label><input id="returnName" required maxlength="40">
+    <label>생년월일 8자리</label><input id="returnBirth" inputmode="numeric" maxlength="8" required>
+    <label>전화번호</label><input id="returnPhone" inputmode="numeric" maxlength="11" required>
+    <button>정보 확인</button>
+  </form>
+  <button class="secondary" onclick="show('home')">처음</button>
+</section>
+
+<section id="return" class="hidden">
+  <h2>보증금 반환</h2>
+  <div id="returnBanner" class="banner wait">반납 상태 확인 중…</div>
+  <div class="card">
+    <div class="row"><span>RFID</span><b id="returnRfid">대기</b></div>
+    <div class="row"><span>반납 진행</span><b id="returnState">대기</b></div>
+  </div>
+  <button id="refundDone" class="return" disabled onclick="completeReturnDemo()">보증금 반환 완료 처리 (시연)</button>
+  <p class="note">보증금 반환 완료를 누른 뒤, RFID 카드를 리더기에 한 번 대면 보관함이 열립니다. 실제 환급은 없습니다.</p>
+  <button class="secondary" onclick="show('home')">처음</button>
+</section>
+
+<section id="returnWaiting" class="hidden">
+  <h2>반납 문 여는 중</h2>
+  <div id="returnWaitBanner" class="banner wait">Arduino 확인을 기다리는 중…</div>
+  <button class="secondary" onclick="cancelReturn()">반납 취소</button>
+  <button class="secondary" onclick="show('home')">처음</button>
+</section>
+
+<div id="message" class="message">Firebase 연결 중…</div>
+<div class="card">
+  <b>장치 상태</b>
+  <div class="row"><span>빗물 센서</span><b id="rain">—</b></div>
+  <div class="row"><span>팬</span><b id="fan">—</b></div>
+  <div class="row"><span>서보</span><b id="servo">—</b></div>
+  <div class="row"><span>기기</span><b id="device">—</b></div>
+</div>
+<p class="note">개인정보 입력은 시연용입니다. 입력한 이름·생년월일·전화번호는 현재 이용자 정보로 Firebase에 저장되어 반납 화면에서 대조됩니다. 실제 신원 확인, 입출금, 환급은 제공되지 않습니다. 사용 후 테스트 데이터를 삭제하세요.</p>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig={
+  apiKey:"AIzaSyCFtWbe8hqgUOuFAJE_14yO_qRhhyaSKzQ",
+  authDomain:"gongsulip-e5ec5.firebaseapp.com",
+  databaseURL:"https://gongsulip-e5ec5-default-rtdb.firebaseio.com",
+  projectId:"gongsulip-e5ec5",
+  appId:"1:267765037109:web:105a91e43e208fb16dd97c"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.database();
+let uid=null,state=null,stateLoaded=false,command=null;
+let rentName="",windowPendingIdentity=null,returnIdentityVerified=false;
+const $=id=>document.getElementById(id);
+const sections=["home","rent","rentIdentity","deposit","rentWaiting","returnIdentity","return","returnWaiting"];
+
+function show(id){if(id==="home")returnIdentityVerified=false;sections.forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+function msg(t){$("message").textContent=t;}
+function clean(s){return String(s||"").trim();}
+function normalizePhone(s){return String(s||"").replace(/\D/g,"");}
+function genCode(){return String(Math.floor(1000+Math.random()*9000));}
+
+// 최초 대여는 RFID를 확인하지 않고 Firebase 대여 상태만 확인합니다.
+function canRent(){
+  return stateLoaded && state?.status==="available";
+}
+
+function refresh(){
+  const available=canRent();
+  $("rfid").textContent="최초 대여 시 RFID 확인 안 함";
+  const statusLabels={available:"대여 가능",rented:"대여중",pending_rent:"대여 처리 중",pending_return:"반납 처리 중"};
+  $("rentalStatus").textContent=!stateLoaded?"확인 중":
+    !state?"최초 상태 생성 중":statusLabels[state.status]||state.status||"상태 미설정";
+  $("cancelPending").classList.toggle("hidden",!(state?.status==="pending_rent"||state?.status==="pending_return"));
+  $("homeStatus").className="banner "+(available?"good":state?.status==="rented"?"bad":"wait");
+  $("homeStatus").textContent=!stateLoaded?"상태 확인 중…":available?"우산 대여 가능":
+    state?.status==="rented"?"대여중 — 반납 후 대여할 수 있습니다.":"처리 중 — 키패드/RFID 입력을 기다리는 중입니다. 취소하려면 아래 버튼을 누르세요.";
+
+  $("rentBanner").className="banner "+(available?"good":(!stateLoaded||!state||state.status==="initializing"?"wait":"bad"));
+  if(available){
+    $("rentBanner").textContent="우산이 보관함에 있습니다. 대여할 수 있습니다.";
+  }else if(!stateLoaded){
+    $("rentBanner").textContent="Firebase 대여 상태를 확인하고 있습니다.";
+  }else if(state.status==="rented"){
+    $("rentBanner").textContent="대여중 — 우산이 대여 중이라 대여할 수 없습니다.";
+  }else if(state.status==="pending_rent"||state.status==="pending_return"){
+    $("rentBanner").textContent="우산 대여 불가능 — 대여 또는 반납 처리가 진행 중입니다.";
+  }else{
+    $("rentBanner").textContent="우산 대여 불가능 — 장치의 초기 상태 확인이 필요합니다.";
+  }
+  $("toRentIdentity").disabled=!available;
+
+  const canRefund=returnIdentityVerified&&state?.status==="rented";
+  const waitingTag=state?.status==="pending_return"&&state?.returnStatus==="waiting_for_tag";
+  $("returnRfid").textContent=waitingTag?"카드 태그 대기 중":"보증금 반환 후 태그";
+  $("returnState").textContent=waitingTag?"RFID 카드 태그 대기 중":"보증금 반환 대기";
+  $("refundDone").disabled=!canRefund;
+  $("returnBanner").className="banner "+(canRefund?"good":"wait");
+  $("returnBanner").textContent=canRefund?"본인 확인 완료. 보증금 반환 완료 버튼을 눌러 주세요.":"반납 정보를 확인하고 있습니다.";
+  if(waitingTag&&!$("returnWaiting").classList.contains("hidden")){
+    $("returnWaitBanner").className="banner wait";
+    $("returnWaitBanner").textContent="보증금 반환 완료(시연). RFID 카드를 리더기에 한 번 대 주세요.";
+  }
+}
+
+function watch(path,cb){
+  db.ref("locker/"+path).on("value",s=>cb(s.val()),e=>msg("Firebase 읽기 오류: "+e.message));
+}
+
+function choose(which){
+  if(which==="rent"){show("rent");refresh();return;}
+  if(!state||state.status!=="rented"){
+    msg("현재 반납할 대여 기록이 없습니다.");
+    show("home");
+    return;
+  }
+  show("returnIdentity");
+}
+
+$("rentForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!canRent()){msg("현재 대여할 수 없습니다.");show("rent");return;}
+  const birth=clean($("birth").value).replace(/\D/g,"");
+  const phone=normalizePhone($("phone").value);
+  rentName=clean($("name").value);
+  if(!rentName||!/^\d{8}$/.test(birth)||!/^01[016789]\d{7,8}$/.test(phone)){
+    msg("이름, 생년월일 8자리, 전화번호 형식을 확인해 주세요.");return;
+  }
+  windowPendingIdentity={name:rentName,birthDate:birth,phone};
+  $("rentSummary").textContent=rentName+"님 · 보증금은 시연 처리이며 실제 입금이 없습니다.";
+  show("deposit");
+});
+
+async function startRental(){
+  if(!uid||!canRent()||!windowPendingIdentity){
+    msg("로그인 또는 대여 가능 상태를 확인할 수 없습니다.");return;
+  }
+  const button=$("depositDone");button.disabled=true;
+  const code=genCode();
+  const id=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+  const next={
+    status:"pending_rent",
+    currentRental:{...windowPendingIdentity,code,depositStatus:"completed_demo",createdAt:Date.now()},
+    returnStatus:"none",
+    commandId:id
+  };
+  let reserved=false;
+  try{
+    const tx=await db.ref("locker/rentalState").transaction(old=>{
+      if(!old||old.status!=="available")return;
+      return next;
+    });
+    if(!tx.committed)throw Error("다른 요청이 먼저 대여를 시작했거나 대여 중입니다.");
+    reserved=true;
+    $("rentalCode").textContent=code;
+    show("rentWaiting");
+    $("rentWaitBanner").textContent="Arduino가 대여 명령을 확인하고 있습니다. 키패드에 번호를 입력해 주세요.";
+    await db.ref("locker/command").set({id,type:"rent",code,requestedAt:Date.now(),ack:{status:"pending"}});
+    msg("시연용 입금 단계를 마쳤습니다. 키패드 인증을 기다리는 중입니다.");
+  }catch(e){
+    if(reserved){
+      await db.ref("locker/rentalState").transaction(old=>
+        old?.commandId===id&&old.status==="pending_rent"
+          ?{status:"available",currentRental:null,returnStatus:"none",commandId:""}:undefined);
+    }
+    button.disabled=false;msg("대여 요청 실패: "+e.message);
+  }
+}
+
+$("returnForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!state||state.status!=="rented"||!state.currentRental){
+    msg("현재 대여 중인 기록이 없습니다.");return;
+  }
+  const r=state.currentRental;
+  const matches=clean($("returnName").value)===r.name
+    &&clean($("returnBirth").value).replace(/\D/g,"")===r.birthDate
+    &&normalizePhone($("returnPhone").value)===r.phone;
+  if(!matches){msg("입력 정보가 현재 대여 정보와 일치하지 않습니다. (시연용 대조)");return;}
+  returnIdentityVerified=true;
+  show("return");refresh();
+  msg("정보가 일치했습니다. 보증금 반환 완료 버튼을 눌러 주세요.");
+});
+
+async function cancelPending(){
+  try{
+    await db.ref("locker/rentalState").transaction(old=>{
+      if(old?.status==="pending_rent")return{status:"available",currentRental:null,returnStatus:"none",commandId:""};
+      if(old?.status==="pending_return")return{...old,status:"rented",returnStatus:"none",commandId:""};
+    });
+    msg("진행 중이던 요청을 취소했습니다.");
+  }catch(e){msg("취소 오류: "+e.message);}
+}
+
+async function cancelReturn(){
+  try{
+    await db.ref("locker/rentalState").transaction(old=>
+      old?.status==="pending_return"&&old.returnStatus==="waiting_for_tag"
+        ?{...old,status:"rented",returnStatus:"none",commandId:""}:undefined);
+  }catch(e){msg("취소 오류: "+e.message);}
+  returnIdentityVerified=false;show("home");msg("반납 요청을 취소했습니다.");
+}
+
+async function completeReturnDemo(){
+  if(!uid||!returnIdentityVerified||state?.status!=="rented")return;
+  const b=$("refundDone");b.disabled=true;
+  const id=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2);
+  let reserved=false;
+  try{
+    const ref=db.ref("locker/rentalState");
+    const tx=await ref.transaction(old=>{
+      if(!old||old.status!=="rented")return;
+      return {...old,status:"pending_return",returnStatus:"waiting_for_tag",commandId:id};
+    });
+    if(!tx.committed)throw Error("RFID 확인 상태가 바뀌었습니다. 다시 확인해 주세요.");
+    reserved=true;
+    await db.ref("locker/command").set({id,type:"return",requestedAt:Date.now(),ack:{status:"pending"}});
+    show("returnWaiting");
+    $("returnWaitBanner").textContent="보증금 반환 완료(시연). RFID 카드를 리더기에 한 번 대 주세요.";
+    msg("보증금 반환 완료. RFID 카드를 한 번 찍어 주세요.");
+  }catch(e){
+    if(reserved){
+      await db.ref("locker/rentalState").transaction(old=>
+        old?.commandId===id&&old.status==="pending_return"
+          ?{...old,status:"rented",returnStatus:"none",commandId:""}:undefined);
+    }
+    b.disabled=false;msg("반납 요청 실패: "+e.message);
+  }
+}
+
+auth.signInAnonymously().then(c=>{
+  uid=c.user.uid;
+  msg("Firebase 연결됨. 상태 확인 중…");
+
+  watch("rentalState",v=>{
+    state=v;stateLoaded=true;refresh();
+
+
+    if(state?.status==="rented"&&state?.commandId&&command?.id===state.commandId&&command?.ack?.status==="completed"){
+      $("rentWaitBanner").className="banner good";
+      $("rentWaitBanner").textContent="대여 완료 — 우산을 가져가세요. 반납 전까지 다른 사용자는 대여할 수 없습니다.";
+    }
+    if(state?.status==="available"&&!state?.currentRental&&!$("returnWaiting").classList.contains("hidden")){
+      $("returnWaitBanner").className="banner good";
+      $("returnWaitBanner").textContent="반납 완료 — 우산이 보관함에 있으며 다시 대여할 수 있습니다.";
+      returnIdentityVerified=false;
+    }
+  });
+
+  watch("command",v=>{
+    command=v;
+    if(v?.ack?.status==="rejected"&&v.id===state?.commandId){
+      msg("Arduino가 요청을 거부했습니다: "+(v.ack.reason||"상태 확인 필요"));
+      if(v.type==="rent"){
+        $("rentWaitBanner").textContent="대여 요청 거부: "+(v.ack.reason||"상태 확인 필요");
+        db.ref("locker/rentalState").transaction(old=>
+          old?.commandId===v.id&&old.status==="pending_rent"
+            ?{status:"available",currentRental:null,returnStatus:"none",commandId:""}:undefined);
+      }else{
+        $("returnWaitBanner").textContent="반납 요청 거부: "+(v.ack.reason||"상태 확인 필요");
+        db.ref("locker/rentalState").transaction(old=>
+          old?.commandId===v.id&&old.status==="pending_return"
+            ?{...old,status:"rented",returnStatus:"none",commandId:""}:undefined);
+      }
+    }
+    if(v?.ack?.status==="completed"&&v.id===state?.commandId){
+      msg(v.type==="rent"?"대여 완료. 반납 전까지 대여할 수 없습니다.":"반납 완료. 다시 대여할 수 있습니다.");
+    }
+  });
+
+  watch("rainDetected",v=>$("rain").textContent=v===true?"감지":v===false?"없음":"—");
+  watch("fanStatus",v=>$("fan").textContent=v===true?"작동":"정지");
+  watch("servoStatus",v=>$("servo").textContent=v||"대기");
+  watch("deviceStatus",v=>$("device").textContent=v||"오프라인");
+}).catch(e=>msg("Firebase 로그인 오류: "+e.message));
+</script>
+</body>
+</html>
